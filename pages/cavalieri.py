@@ -60,7 +60,7 @@ def add_cone(fig, radius, height, color="#6586c4", opacity=0.3):
     theta = np.linspace(0, 2 * np.pi, 48)
     z = np.linspace(0, height, 24)
     theta_grid, z_grid = np.meshgrid(theta, z)
-    section_radius = radius * (1 - z_grid / height)
+    section_radius = radius * z_grid / height
     fig.add_trace(
         go.Surface(
             x=section_radius * np.cos(theta_grid),
@@ -73,13 +73,14 @@ def add_cone(fig, radius, height, color="#6586c4", opacity=0.3):
             name="원뿔",
         )
     )
+    add_disk(fig, radius, height, color=color, opacity=opacity)
 
 
 def add_hemisphere(fig, radius, color="#55a6a0", opacity=0.3):
     theta = np.linspace(0, 2 * np.pi, 48)
     z = np.linspace(0, radius, 28)
     theta_grid, z_grid = np.meshgrid(theta, z)
-    section_radius = np.sqrt(np.maximum(0, radius**2 - (radius - z_grid) ** 2))
+    section_radius = np.sqrt(np.maximum(0, radius**2 - z_grid**2))
     fig.add_trace(
         go.Surface(
             x=section_radius * np.cos(theta_grid),
@@ -97,7 +98,7 @@ def add_hemisphere(fig, radius, color="#55a6a0", opacity=0.3):
         go.Surface(
             x=np.array([radius * np.cos(cap_theta)]),
             y=np.array([radius * np.sin(cap_theta)]),
-            z=np.full((1, len(cap_theta)), radius),
+            z=np.zeros((1, len(cap_theta))),
             colorscale=[[0, color], [1, color]],
             opacity=opacity,
             showscale=False,
@@ -107,13 +108,21 @@ def add_hemisphere(fig, radius, color="#55a6a0", opacity=0.3):
     )
 
 
-def add_disk(fig, radius, height, color="#ef6685", opacity=0.82, inner_radius=0.0):
+def add_disk(
+    fig,
+    radius,
+    height,
+    color="#ef6685",
+    opacity=0.82,
+    inner_radius=0.0,
+    center_x=0.0,
+):
     theta = np.linspace(0, 2 * np.pi, 72)
     radial = np.linspace(inner_radius, radius, 12)
     theta_grid, radial_grid = np.meshgrid(theta, radial)
     fig.add_trace(
         go.Surface(
-            x=radial_grid * np.cos(theta_grid),
+            x=radial_grid * np.cos(theta_grid) + center_x,
             y=radial_grid * np.sin(theta_grid),
             z=np.full_like(radial_grid, height),
             colorscale=[[0, color], [1, color]],
@@ -125,7 +134,7 @@ def add_disk(fig, radius, height, color="#ef6685", opacity=0.82, inner_radius=0.
     )
 
 
-def style_3d(fig, radius, height, title, scene_aspect=(1, 1, 1)):
+def style_3d(fig, radius, height, title, scene_aspect=(1, 1, 1), x_shift=0.0):
     limit = radius * 1.65
     fig.update_layout(
         title=dict(text=title, x=0.5, xanchor="center", font=dict(size=17)),
@@ -133,7 +142,7 @@ def style_3d(fig, radius, height, title, scene_aspect=(1, 1, 1)):
         margin=dict(l=0, r=0, t=48, b=0),
         showlegend=False,
         scene=dict(
-            xaxis=dict(visible=False, range=[-limit, limit]),
+            xaxis=dict(visible=False, range=[-limit, limit + x_shift]),
             yaxis=dict(visible=False, range=[-limit, limit]),
             zaxis=dict(
                 title="높이",
@@ -186,6 +195,15 @@ with activity_one:
         0.05,
         key="activity1_height",
     )
+    tilt_degrees = st.slider(
+        "기울어진 원기둥의 기울기 (도)",
+        0,
+        35,
+        20,
+        1,
+        key="activity1_tilt",
+    )
+    tilt_shift = 3.0 * np.tan(np.deg2rad(tilt_degrees))
     col_a, col_b = st.columns(2)
     with col_a:
         fig_a = base_figure()
@@ -196,10 +214,22 @@ with activity_one:
         st.plotly_chart(fig_a, use_container_width=True, key="activity1_cylinder")
     with col_b:
         fig_b = base_figure()
-        add_cylinder(fig_b, radius_one, 3.0, shift=1.15, color="#7896c7")
+        add_cylinder(fig_b, radius_one, 3.0, shift=tilt_shift, color="#7896c7")
         add_cut_plane(fig_b, height_one, radius_one)
-        add_disk(fig_b, radius_one, height_one)
-        style_3d(fig_b, radius_one, 3.0, "입체도형 B · 기울어진 원기둥", (1, 1, 1.5))
+        add_disk(
+            fig_b,
+            radius_one,
+            height_one,
+            center_x=tilt_shift * height_one / 3.0,
+        )
+        style_3d(
+            fig_b,
+            radius_one,
+            3.0,
+            "입체도형 B · 기울어진 원기둥",
+            (1, 1, 1.5),
+            x_shift=tilt_shift,
+        )
         st.plotly_chart(fig_b, use_container_width=True, key="activity1_oblique")
     st.markdown(r"### 단면 넓이 비교:  $\ S_1 = S_2 = \pi r^2$")
     st.info(
@@ -221,8 +251,8 @@ with activity_two:
     )
 
     column_radius = radius
-    cone_radius = radius - h
-    hemisphere_radius = float(np.sqrt(max(0.0, radius**2 - (radius - h) ** 2)))
+    cone_radius = h
+    hemisphere_radius = float(np.sqrt(max(0.0, radius**2 - h**2)))
     annulus_area = float(np.pi * (column_radius**2 - cone_radius**2))
     hemisphere_area = float(np.pi * hemisphere_radius**2)
 
@@ -241,7 +271,7 @@ with activity_two:
         add_disk(fig_cone, cone_radius, h, color="#91a9d2")
         style_3d(fig_cone, radius, radius, "② 원뿔")
         st.plotly_chart(fig_cone, use_container_width=True, key="derivation_cone")
-        st.caption(f"높이 h에서 원뿔 단면 반지름: r − h = {cone_radius:.3f}")
+        st.caption(f"높이 h에서 원뿔 단면 반지름: h = {cone_radius:.3f}")
     with col_hemisphere:
         fig_hemisphere = base_figure()
         add_hemisphere(fig_hemisphere, radius)
@@ -251,9 +281,9 @@ with activity_two:
         st.caption("분홍색 원판: 높이 h에서 반구를 자른 단면")
 
     st.caption(
-        "기하 배치 안내: 제시된 단면 공식은 h=0에서 반구 단면이 점, h=r에서 반지름 r인 원이 "
-        "됩니다. 따라서 이 비교에서는 반구의 꼭짓점을 h=0, 평평한 면을 h=r에 둡니다. "
-        "반구의 평평한 면을 h=0에 두면 주어진 단면 공식과 카발리에리 비교가 성립하지 않습니다."
+        "돔형 반구는 평평한 면을 h=0, 꼭짓점을 h=r에 둡니다. 같은 높이에서 단면 넓이가 "
+        "같아지도록 원뿔은 꼭짓점을 h=0, 밑면을 h=r에 반대로 배치했습니다. 원기둥의 아래쪽 "
+        "밑면은 반구의 밑면과, 위쪽 밑면은 원뿔의 밑면과 같은 높이에 있습니다."
     )
 
     st.markdown("#### 현재 높이의 단면 넓이")
@@ -264,8 +294,8 @@ with activity_two:
 
     st.latex(
         r"\begin{aligned}"
-        r"S_1 &= \pi r^2-\pi(r-h)^2\\"
-        r"S_2 &= \pi\left[r^2-(r-h)^2\right]\\"
+        r"S_1 &= \pi r^2-\pi h^2\\"
+        r"S_2 &= \pi(r^2-h^2)\\"
         r"\therefore\quad S_1 &= S_2"
         r"\end{aligned}"
     )
